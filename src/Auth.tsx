@@ -180,7 +180,7 @@ export function AuthGate({children}:{children:(user:User,setUser:(u:User)=>void,
  async function refresh(){setFailed('');try{setState(await call('/api/auth/me'))}catch(e){setFailed((e as Error).message)}}
  useEffect(()=>{refresh()},[])
  if(failed)return <div className="authpage"><div className="authcard"><div className="authbrand"><Brand size={40}/></div><h1>Não foi possível conectar</h1><p className="authsub">{failed==='Não foi possível concluir. Tente novamente.'?'O servidor do site não respondeu. Verifique sua internet e tente de novo.':failed}</p><button className="primary wide" style={{marginTop:20}} onClick={()=>{setState(null);refresh()}}>Tentar novamente</button></div></div>
- if(!state)return <div className="authpage"/>
+ if(!state)return <div className="authpage" aria-busy="true"><div className="bootlogo"><Brand size={44}/></div></div>
  if(!state.user)return <Login canRegister={state.canRegister} maxUsers={state.maxUsers} onDone={user=>setState({...state,user})}/>
  return <>{children(state.user,user=>setState({...state,user}),()=>{setState(null);refresh()})}</>
 }

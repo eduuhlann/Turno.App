@@ -2,23 +2,23 @@ import {useState,useMemo} from 'react'
 import Icon from './Icon'
 import {CountUp,type Team} from './ui'
 import {DailyChart,StatusBar,STATUS_CLASS} from './Charts'
-import {dateText,initials,today,type Data} from './model'
+import {dateText,initials,today,type Data,type Person} from './model'
 import {buildStats,periodOf,shiftPeriod,periodLabel,isCurrent,weekday,shortDate,windowStatus,type Kind,type Period} from './stats'
 
 // Relatórios: escolha de semana/mês, gráficos, tabelas e relatório detalhado em PDF.
 export default function Report({data,team,author,notify,demoOn,demoBusy,onDemo,onAskDemo}:{data:Data,team:Team,author:string,notify:(t:string)=>void,demoOn:boolean,demoBusy:boolean,onDemo:(mode:'add'|'remove')=>Promise<void>,onAskDemo:()=>void}){
  const [period,setPeriod]=useState<Period>(()=>periodOf('month'))
  const [view,setView]=useState<'chart'|'table'>('chart')
- const [making,setMaking]=useState(false)
+ const [making,setMaking]=useState<string|null>(null) // 'team' ou o id do colaborador
  const stats=useMemo(()=>buildStats(data,period),[data,period])
  const clientName=(id:string)=>data.clients.find(p=>p.id===id)?.name||'Cadastro removido'
  const late=stats.windows.filter(w=>windowStatus(w)==='Atrasada')
 
- async function pdf(){
-  setMaking(true)
-  try{const {generatePdf}=await import('./pdf');await generatePdf({data,stats,period,team,author});notify('PDF gerado e baixado.')}
+ async function pdf(person?:Person){
+  setMaking(person?.id||'team')
+  try{const {generatePdf}=await import('./pdf');await generatePdf({data,stats,period,team,author,person});notify(person?'Relatório de '+person.name+' baixado.':'PDF gerado e baixado.')}
   catch(e){console.error(e);notify('Não foi possível gerar o PDF. Tente novamente.')}
-  finally{setMaking(false)}
+  finally{setMaking(null)}
  }
  const pick=(value:string)=>{if(value)setPeriod(periodOf(period.kind,period.kind==='month'?value+'-01':value))}
 
@@ -45,7 +45,7 @@ export default function Report({data,team,author,notify,demoOn,demoBusy,onDemo,o
     {demoOn
      ?<button className="outline" disabled={demoBusy} onClick={()=>onDemo('remove')}><Icon n="trash" size={15}/>{demoBusy?'Removendo...':'Remover dados fictícios'}</button>
      :<button className="outline demo" disabled={demoBusy} onClick={onAskDemo}><Icon n="users" size={15}/>Gerar dados fictícios</button>}
-    <button className="primary" disabled={making} onClick={pdf}><Icon n="list" size={16}/>{making?'Gerando PDF...':'Baixar relatório em PDF'}</button>
+    <button className="primary" disabled={!!making} onClick={()=>pdf()}><Icon n="list" size={16}/>{making==='team'?'Gerando PDF...':'Baixar relatório em PDF'}</button>
    </div>
   </section>
 
@@ -70,8 +70,8 @@ export default function Report({data,team,author,notify,demoOn,demoBusy,onDemo,o
   </section>
 
   <section className="panel">
-   <div className="paneltitle"><div><small className="sectionlabel"><i/>DESEMPENHO DA EQUIPE</small><h2>Almoço por colaborador</h2></div></div>
-   <div className="tablewrap"><table className="report"><thead><tr>{['Colaborador','Almoços','Média','Menor','Maior','No intervalo','Fora','Aproveitamento'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+   <div className="paneltitle"><div><small className="sectionlabel"><i/>DESEMPENHO DA EQUIPE</small><h2>Almoço por colaborador</h2><p className="panelsub">Use o botão PDF de cada linha para baixar o relatório individual do período.</p></div></div>
+   <div className="tablewrap"><table className="report"><thead><tr>{['Colaborador','Almoços','Média','Menor','Maior','No intervalo','Fora','Aproveitamento',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
     <tbody>{stats.people.map(r=><tr key={r.p.id}>
      <td className="cellname"><div className="name"><span className={'avatar a'+(r.p.name.charCodeAt(0)%4)}>{initials(r.p.name)}</span>{r.p.name}{r.p.removed&&<small className="muted"> (removido)</small>}</div></td>
      <td data-label="Almoços" className="num">{r.count}</td>
@@ -81,6 +81,7 @@ export default function Report({data,team,author,notify,demoOn,demoBusy,onDemo,o
      <td data-label="No intervalo" className="num">{r.inside}</td>
      <td data-label="Fora" className="num">{r.outside?<span className="badge red">{r.outside}</span>:r.count?0:'—'}</td>
      <td data-label="Aproveitamento" className="cellwide">{r.count?<div className="meter"><div className="bar"><i style={{width:r.pct+'%'}} className={r.pct>=80?'good':r.pct>=50?'mid':'low'}/></div><span>{r.pct}%</span></div>:'—'}</td>
+     <td className="cellactions"><button className="pdfbtn" disabled={!!making} title={'Baixar relatório individual de '+r.p.name} aria-label={'Baixar relatório individual de '+r.p.name} onClick={()=>pdf(r.p)}>{making===r.p.id?<span className="spinner"/>:<Icon n="down" size={14}/>}PDF</button></td>
     </tr>)}</tbody></table>
     {!stats.people.length&&<div className="empty">Nenhum colaborador cadastrado.</div>}
    </div>

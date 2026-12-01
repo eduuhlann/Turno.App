@@ -19,6 +19,18 @@ A Vercel hospeda as páginas e roda o servidor pela função `api/server.mjs` (c
 2. Conecte o banco ao projeto. As variáveis `KV_REST_API_URL` e `KV_REST_API_TOKEN` são criadas automaticamente.
 3. Em **Deployments**, clique em **Redeploy** no último deploy.
 
+### Endereço do site (domínio)
+
+O site funciona em qualquer endereço sem mudar o código (login e segurança usam o endereço atual automaticamente).
+
+- **Grátis — trocar o nome `.vercel.app`:** no projeto da Vercel, vá em **Settings → Domains**, clique em **Edit** no endereço `turnoapp-gamma.vercel.app` e troque por um nome livre, como `turno-suaempresa.vercel.app`.
+- **Domínio próprio (ex.: `turno.suaempresa.com.br`):**
+  1. Compre o domínio (domínios `.com.br` são registrados no **registro.br**, cerca de R$ 40/ano) ou use um que a empresa já tenha.
+  2. Na Vercel, em **Settings → Domains**, clique em **Add Domain** e digite o endereço (ex.: `turno.suaempresa.com.br`).
+  3. A Vercel mostra um registro DNS para criar — normalmente um **CNAME** apontando `turno` para `cname.vercel-dns.com`. Crie esse registro no painel de DNS do domínio (no registro.br: **DNS → Editar zona**).
+  4. Em alguns minutos (às vezes até algumas horas) a Vercel confirma, ativa o **HTTPS** sozinha e o site passa a abrir no novo endereço.
+- As contas e os dados continuam os mesmos, mas cada pessoa precisa **entrar de novo** no endereço novo (o login fica salvo por endereço).
+
 Os dados da Vercel são separados dos dados do seu computador (pasta `dados/`): cada lugar tem as próprias contas e registros.
 
 ## Contas de acesso

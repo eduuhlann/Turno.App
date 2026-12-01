@@ -1,4 +1,4 @@
-import {duration,dateText,plural,type Data} from './model'
+import {duration,dateText,plural,state,type Data,type Person} from './model'
 import {periodLabel,periodName,weekday,shortDate,windowStatus,fileStamp,WINDOW_STATUS,type Period,type Stats,type WindowStatus,type PersonRow} from './stats'
 import type {Team} from './ui'
 import {MARK_SVG} from './Logo'
@@ -34,7 +34,8 @@ const BUCKETS:[string,number,number][]=[['< 45',0,44],['45-49',45,49],['50-55',5
 const min=(v:number)=>Math.round(v)+' min'
 const meterColor=(pct:number)=>pct>=80?GOOD:pct>=50?MID:LOW
 
-export async function generatePdf({data,stats,period,team,author}:{data:Data,stats:Stats,period:Period,team:Team,author:string}){
+// person informado → relatório individual daquele colaborador; sem person → relatório da equipe.
+export async function generatePdf({data,stats,period,team,author,person}:{data:Data,stats:Stats,period:Period,team:Team,author:string,person?:Person}){
  const [{jsPDF},{default:autoTable}]=await Promise.all([import('jspdf'),import('jspdf-autotable')])
  const doc=new jsPDF({unit:'mm',format:'a4'})
  const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),M=14,CW=W-2*M
@@ -103,14 +104,30 @@ export async function generatePdf({data,stats,period,team,author}:{data:Data,sta
   text(pct+'%',h.cell.x+h.cell.width-2.5,cy+1.1,{size:7.5,bold:true,align:'right'})
  }
 
+ const header=async(title:string)=>{
+  doc.setFillColor(...DARK);doc.rect(0,0,W,30,'F')
+  try{const logo=await logoImage(),h=11;doc.addImage(logo.data,'PNG',M,9.5,h*logo.ratio,h,'logo','FAST')}
+  catch{text('turno.',M,18,{size:17,bold:true,color:WHITE})}
+  text(title,W-M,14,{size:13,bold:true,color:WHITE,align:'right'})
+  text(period.kind==='month'?periodLabel(period)+'  ·  '+dateText(period.start)+' a '+dateText(period.end):'Semana de '+dateText(period.start)+' a '+dateText(period.end),W-M,20,{size:9,color:[201,201,205],align:'right'})
+ }
+ const footer=(label:string)=>{
+  const pages=doc.getNumberOfPages()
+  for(let i=1;i<=pages;i++){
+   doc.setPage(i)
+   doc.setDrawColor(...LINE);doc.setLineWidth(.2);doc.line(M,H-12,W-M,H-12)
+   text(label,M,H-7.5,{size:7,color:MUTED})
+   text('Página '+i+' de '+pages,W-M,H-7.5,{size:7,color:MUTED,align:'right'})
+  }
+ }
+ const generatedBy=()=>{const now=new Date();return 'Gerado por '+author+' em '+now.toLocaleDateString('pt-BR')+' às '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+ const nameOf=(id?:string)=>id?team.find(u=>u.id===id)?.name||'Conta removida':'-'
+
+ if(person){await individual(person);return}
+
  // ===================== PÁGINA 1: RESUMO EXECUTIVO =====================
- doc.setFillColor(...DARK);doc.rect(0,0,W,30,'F')
- try{const logo=await logoImage(),h=11;doc.addImage(logo.data,'PNG',M,9.5,h*logo.ratio,h,'logo','FAST')}
- catch{text('turno.',M,18,{size:17,bold:true,color:WHITE})}
- text(periodName(period),W-M,14,{size:13,bold:true,color:WHITE,align:'right'})
- text(period.kind==='month'?periodLabel(period)+'  ·  '+dateText(period.start)+' a '+dateText(period.end):'Semana de '+dateText(period.start)+' a '+dateText(period.end),W-M,20,{size:9,color:[201,201,205],align:'right'})
- const now=new Date()
- text('Gerado por '+author+' em '+now.toLocaleDateString('pt-BR')+' às '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),M,38,{size:8,color:MUTED})
+ await header(periodName(period))
+ text(generatedBy(),M,38,{size:8,color:MUTED})
  const active=stats.people.filter(r=>r.count)
  text(plural(active.length,'colaborador ativo','colaboradores ativos')+' · '+plural(stats.lunches.length,'almoço','almoços')+' · '+plural(stats.windows.length,'janela','janelas'),W-M,38,{size:8,color:MUTED,align:'right'})
  y=48
@@ -247,13 +264,60 @@ export async function generatePdf({data,stats,period,team,author}:{data:Data,sta
  // Garantia: o resumo nunca passa de 5 páginas.
  while(doc.getNumberOfPages()>5)doc.deletePage(doc.getNumberOfPages())
 
- // ===================== Rodapé em todas as páginas =====================
- const pages=doc.getNumberOfPages()
- for(let i=1;i<=pages;i++){
-  doc.setPage(i)
-  doc.setDrawColor(...LINE);doc.setLineWidth(.2);doc.line(M,H-12,W-M,H-12)
-  text('Turno.App · '+periodName(period)+' · '+periodLabel(period),M,H-7.5,{size:7,color:MUTED})
-  text('Página '+i+' de '+pages,W-M,H-7.5,{size:7,color:MUTED,align:'right'})
- }
+ footer('Turno.App · '+periodName(period)+' · '+periodLabel(period))
  doc.save('turno-relatorio-'+fileStamp(period)+'.pdf')
+
+ // ===================== RELATÓRIO INDIVIDUAL =====================
+ async function individual(p:Person){
+  const row=stats.people.find(r=>r.p.id===p.id)
+  const list=stats.lunches.filter(e=>e.person===p.id)
+  const done=list.filter(e=>e.end&&duration(e)>0)
+  const ranked=stats.people.filter(r=>r.count).sort((a,b)=>b.pct-a.pct||b.count-a.count)
+  const pos=ranked.findIndex(r=>r.p.id===p.id)
+  await header('Relatório individual')
+  text(generatedBy(),M,38,{size:8,color:MUTED})
+  y=48
+  // Nome e função
+  doc.setFillColor(...SHADE);doc.setDrawColor(...LINE);doc.setLineWidth(.25);doc.roundedRect(M,y,CW,17,2,2,'FD')
+  doc.setFillColor(...(row?.count?meterColor(row.pct):LINE));doc.rect(M,y,1.6,17,'F')
+  text(p.name,M+5,y+7.5,{size:15,bold:true})
+  text((p.extra||'Sem função cadastrada')+(p.removed?' · cadastro removido':''),M+5,y+13,{size:8.5,color:MUTED})
+  if(row?.count&&pos>=0)text((pos+1)+'º de '+ranked.length+' no ranking da equipe',W-M-4,y+10,{size:9,bold:true,align:'right'})
+  y+=25
+  section('Resumo do período','Visão geral')
+  const n=row?.count||0,diff=n?row!.avg-stats.avg:0
+  tiles([
+   ['Almoços finalizados',''+n,list.length>n?(list.length-n)+' em andamento':'No período'],
+   ['No intervalo',n?row!.pct+'%':'-',n?row!.inside+' de '+plural(n,'almoço','almoços'):'Sem almoços'],
+   ['Fora do intervalo',''+(row?.outside||0),'Abaixo de 50 ou acima de 60 min'],
+   ['Duração média',n?min(row!.avg):'-',n?(Math.abs(diff)<.5?'Igual à média da equipe':min(Math.abs(diff))+(diff>0?' acima':' abaixo')+' da equipe ('+min(stats.avg)+')'):'Meta: 50 a 60 min'],
+  ])
+  if(n)tiles([
+   ['Menor almoço',min(row!.min),'Mais curto do período'],
+   ['Maior almoço',min(row!.max),'Mais longo do período'],
+   ['Acima de 60 min',''+done.filter(e=>duration(e)>60).length,'Passou do limite'],
+   ['Abaixo de 50 min',''+done.filter(e=>duration(e)<50).length,'Voltou antes do mínimo'],
+  ])
+  // Gráfico: duração de cada dia
+  section('Duração do almoço por dia','Gráfico','Cada coluna é a duração do almoço no dia. A faixa verde marca a meta de 50 a 60 minutos.',62)
+  {
+   const byDay=stats.days.map(d=>{const e=done.find(x=>x.date===d.date);return {date:d.date,value:e?duration(e):null}})
+   const peak=Math.max(70,...byDay.map(d=>d.value||0)),max=Math.ceil(peak/10)*10
+   const week=byDay.length<=7
+   columns(byDay.map(d=>({label:week?weekday(d.date)+' '+shortDate(d.date):String(+d.date.slice(8)),value:d.value})),
+    {height:56,max,step:max<=80?10:20,unit:'Minutos',labels:week?'values':'all',every:week?1:2,band:[50,60],bandLabel:'Meta 50 a 60 min'})
+  }
+  // Lista de almoços
+  section('Todos os almoços do período','Registros',undefined,24)
+  if(list.length)table(['Data','Rota','Início','Fim','Duração','Diferença da meta','Status','Registrado por'],
+   list.map(e=>{const d=e.end?duration(e):null;return [weekday(e.date)+' '+dateText(e.date),e.code,e.start,e.end||'-',d==null?'-':d+' min',d==null?'-':d<50?(d-50)+' min':d>60?'+'+(d-60)+' min':'dentro',state(e),nameOf(e.updatedBy||e.createdBy)]}),
+   {columnStyles:{4:{halign:'right'},5:{halign:'right'}},
+    didParseCell:(h:Cell)=>{if(h.section!=='body')return;const e=list[h.row.index],d=e.end?duration(e):null
+     if(h.column.index===6)h.cell.styles.textColor=d==null?MUTED:d>=50&&d<=60?GOOD_TXT:BAD_TXT
+     if(h.column.index===5&&d!=null&&(d<50||d>60)){h.cell.styles.textColor=BAD_TXT;h.cell.styles.fontStyle='bold'}}})
+  else{text('Nenhum almoço registrado neste período.',M,y+2,{size:9,color:MUTED});y+=12}
+  footer('Turno.App · Relatório individual · '+p.name+' · '+periodLabel(period))
+  const slug=p.name.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+  doc.save('turno-'+slug+'-'+fileStamp(period)+'.pdf')
+ }
 }
