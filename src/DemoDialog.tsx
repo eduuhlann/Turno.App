@@ -14,6 +14,7 @@ export default function DemoDialog({open,busy,onClose,onConfirm}:{open:boolean,b
     <li><b>10 clientes</b> com códigos e telefones</li>
     <li><b>Almoços</b> de todos os dias úteis do mês passado até hoje</li>
     <li><b>Janelas de atendimento</b> com status variados</li>
+    <li><b>Transportes</b> do Relatório Tempo De Rota, com saída, chegada e tempo planejado</li>
    </ul>
    <small>Seus dados reais não são alterados. Para apagar, use "Remover dados fictícios" na faixa amarela que aparece no topo.</small>
   </div>

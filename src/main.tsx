@@ -9,7 +9,8 @@ import {Brand} from './Logo'
 import {withDemo,withoutDemo,hasDemo} from './demoData'
 import DemoDialog from './DemoDialog'
 import Calendar from './Calendar'
-import {initial,today,dateText,initials,duration,state,minutes,periodList,contactsOf,plural,type Data,type Entry,type Person} from './model'
+import Routes from './Routes'
+import {initial,normalizeData,today,dateText,initials,duration,state,minutes,periodList,contactsOf,plural,type Data,type Entry,type Person} from './model'
 import './style.css'
 
 // Tema: segue o sistema até a pessoa escolher manualmente.
@@ -24,14 +25,15 @@ function applyTheme(dark:boolean,animate=false){
 }
 applyTheme(storedTheme()?storedTheme()==='dark':systemDark())
 
-type Tab='lunch'|'windows'|'people'|'report'
+type Tab='lunch'|'windows'|'routes'|'people'|'report'
 type Modal={kind:'record'|'person'|'delete',id?:string}
 type Col={label:string,cls?:string,cell:(item:Entry&Person)=>React.ReactNode}
-const tabs=[['lunch','fork','Monitor de almoço','Almoço'],['windows','calendar','Janela de atendimento','Janelas'],['people','users','Cadastros','Cadastros'],['report','chart','Relatórios','Relatórios']] as const
+const tabs=[['lunch','fork','Monitor de almoço','Almoço'],['windows','calendar','Janela de atendimento','Janelas'],['routes','truck','Tempo de rota','Rotas'],['people','users','Cadastros','Cadastros'],['report','chart','Relatórios','Relatórios']] as const
 const heroes:Record<Tab,[string,string]>={
  lunch:['Monitor de almoço','Acompanhe os horários e a duração das pausas da equipe.'],
  windows:['Janela de atendimento','Organize os horários de recebimento e acompanhe cada tarefa.'],
  people:['Cadastros','Gerencie os colaboradores e clientes da operação.'],
+ routes:['Relatório Tempo De Rota','Compare o tempo real de cada transporte com o tempo de rota planejado.'],
  report:['Relatórios','Gráficos da semana ou do mês, com PDF pronto para baixar.'],
 }
 const PAGE=6
@@ -62,7 +64,7 @@ function App({user,setUser,logout}:{user:User,setUser:(u:User)=>void,logout:()=>
    if(t?.ok)setTeam((await t.json()).users)
    if(quiet&&(v.rev===live.current.rev||live.current.paused))return
    const changed=quiet&&live.current.rev>=0
-   D(v.data ?? initial());R(v.rev)
+   D(normalizeData(v.data));R(v.rev)
    if(changed)U('Dados atualizados com as alterações da equipe.')
   }catch{if(!quiet)U('Falha ao carregar os dados. Recarregue a página para tentar novamente.')}
  }
@@ -115,19 +117,19 @@ function App({user,setUser,logout}:{user:User,setUser:(u:User)=>void,logout:()=>
   if(r.status===401){logout();throw Error('Sua sessão expirou. Entre novamente.')}
   if(r.status===409){await load();throw Error('Os dados foram atualizados em outra sessão. Confira e tente novamente.')}
   if(!r.ok)throw Error('Não foi possível salvar. Tente novamente.')
-  const v=await r.json();R(v.rev);D(v.data??next)
+  const v=await r.json();R(v.rev);D(normalizeData(v.data??next))
  }
  async function save(next:Data,undo?:{text:string,restore:(d:Data)=>Data}){B(true);try{await persist(next);M(null);if(undo)U(undo.text,{label:'Desfazer',run:()=>runUndo(undo.restore)});else U('Alterações salvas.')}catch(e){E((e as Error).message)}finally{B(false)}}
  // Desfazer uma exclusão: recoloca o item nos dados mais recentes (não apaga o que a equipe fez nesse meio-tempo).
- async function runUndo(restore:(d:Data)=>Data){
-  try{await persist(restore(structuredClone(latest.current.data)));U('Exclusão desfeita.')}
+ async function runUndo(restore:(d:Data)=>Data,done='Exclusão desfeita.'){
+  try{await persist(restore(structuredClone(latest.current.data)));U(done)}
   catch(e){U((e as Error).message)}
  }
  // Dados fictícios para demonstração (ids "demo-"); os dados reais não são tocados.
  const [demoBusy,setDemoBusy]=useState(false),[askDemo,setAskDemo]=useState(false)
  async function demo(mode:'add'|'remove'){
   setDemoBusy(true)
-  try{await persist(mode==='add'?withDemo(data):withoutDemo(data));setAskDemo(false);U(mode==='add'?'Dados fictícios gerados: 30 colaboradores, 10 clientes, almoços e janelas.':'Dados fictícios removidos. Seus dados reais continuam.')}
+  try{await persist(mode==='add'?withDemo(data):withoutDemo(data));setAskDemo(false);U(mode==='add'?'Dados fictícios gerados: 30 colaboradores, 10 clientes, almoços, janelas e transportes.':'Dados fictícios removidos. Seus dados reais continuam.')}
   catch(e){U((e as Error).message)}
   finally{setDemoBusy(false)}
  }
@@ -173,9 +175,9 @@ function App({user,setUser,logout}:{user:User,setUser:(u:User)=>void,logout:()=>
   <nav ref={nav}>{tabs.map(([k,ic,label,short])=><button key={k} className={k===tab?'active':''} onClick={()=>switchTab(k)}><Icon n={ic}/><span className="long">{label}</span><span className="short">{short}</span></button>)}{line&&<span className="tabline" style={{transform:'translateX('+line.left+'px)',width:line.width}}/>}</nav>
   <div className="navend"><button className="theme" aria-label={dark?'Ativar modo claro':'Ativar modo escuro'} title={dark?'Modo claro':'Modo escuro'} onClick={toggleTheme}><span className="themeicon" key={String(dark)}><Icon n={dark?'sun':'moon'}/></span></button><button className="profile" title={user.name+' · Meu perfil'} aria-label="Meu perfil" onClick={()=>setProfile(true)}><Avatar user={user} size={32}/>{!user.hasRecovery&&<i className="alertdot" title="Gere seu código de recuperação"/>}</button></div></div></header>
  <main><div className="context"><span><Icon n="grid" size={14}/> Operação <Icon n="right" size={12}/> <b>{tabs.find(t=>t[0]===tab)?.[2]}</b></span><span className="contextend">{!demoOn&&<button className="demobtn" disabled={demoBusy||rev<0} onClick={()=>setAskDemo(true)}><Icon n="users" size={14}/><span className="demolong">Gerar dados fictícios</span><span className="demoshort">Dados demo</span></button>}<span className="today"><Icon n="calendar" size={15}/>{new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'})}</span></span></div>
- {demoOn&&<div className="demobanner" role="status"><Icon n="warn" size={16}/><span><b>Modo demonstração:</b> há dados fictícios no sistema (30 colaboradores, clientes, almoços e janelas).</span><button className="outline" disabled={demoBusy} onClick={()=>demo('remove')}>{demoBusy?'Removendo...':'Remover dados fictícios'}</button></div>}
+ {demoOn&&<div className="demobanner" role="status"><Icon n="warn" size={16}/><span><b>Modo demonstração:</b> há dados fictícios no sistema (30 colaboradores, clientes, almoços, janelas e transportes).</span><button className="outline" disabled={demoBusy} onClick={()=>demo('remove')}>{demoBusy?'Removendo...':'Remover dados fictícios'}</button></div>}
  <section className="hero"><div className="racing" aria-hidden="true">{[0,1,2,3,4,5].map(i=><i key={i}/>)}</div><div className="herotext" key={tab}><small><i/> PAINEL OPERACIONAL</small><h1>{heroes[tab][0]}</h1><p>{heroes[tab][1]}</p></div></section>
- {tab==='report'?<Report data={data} team={team} author={user.name} notify={U} demoOn={demoOn} demoBusy={demoBusy} onDemo={demo} onAskDemo={()=>setAskDemo(true)}/>:<>
+ {tab==='routes'?<Routes data={data} team={team} loading={rev<0} persist={persist} notify={U} undo={runUndo}/>:tab==='report'?<Report data={data} team={team} author={user.name} notify={U} demoOn={demoOn} demoBusy={demoBusy} onDemo={demo} onAskDemo={()=>setAskDemo(true)}/>:<>
  {!people&&<section className="cards">{cardNames.map((name,i)=><div className={'card c'+i} key={i}><div className="cardtop"><span>{name}</span><i><Icon n={cardIcons[i]} size={17}/></i></div><strong>{rev<0?<span className="skel skelnum"/>:<CountUp value={cardCounts[i]}/>}</strong><small>{(lunch?['Almoços registrados','Entre 50 e 60 minutos','Abaixo de 50 ou acima de 60 min','Aguardando finalização']:['No período selecionado','Atendimentos concluídos','Aguardando atendimento','Tarefas em execução'])[i]}</small></div>)}</section>}
  <section className="panel"><div className="paneltitle"><div><small className="sectionlabel"><i/>{people?'DIRETÓRIO':'CONTROLE DE '+(lunch?'PAUSAS':'ATENDIMENTO')}</small><h2>{people?'Gerenciar cadastros':lunch?'Registros de almoço':'Janelas cadastradas'}</h2></div><div className="panelactions">{tab==='windows'&&<div className="segments compact" role="group" aria-label="Forma de exibição">{(['list','calendar'] as const).map(v=><button key={v} className={winView===v?'sel':''} onClick={()=>setWinView(v)}><Icon n={v==='list'?'list':'calendar'} size={14}/>{v==='list'?'Lista':'Calendário'}</button>)}</div>}<button className="primary" onClick={()=>M({kind:people?'person':'record'})}><Icon n="plus"/>{btn}</button></div></div>
  {people&&<div className="segments">{(['staff','clients'] as const).map(k=><button className={group===k?'sel':''} onClick={()=>{G(k);Q('')}} key={k}>{k==='staff'?'Colaboradores':'Clientes'}</button>)}</div>}

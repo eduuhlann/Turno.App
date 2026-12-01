@@ -1,6 +1,8 @@
-export const folders={staff:'colaboradores',clients:'clientes',windows:'janelas-de-atendimento',lunch:'almocos'}
+export const folders={staff:'colaboradores',clients:'clientes',windows:'janelas-de-atendimento',lunch:'almocos',routes:'rotas'}
 const indexKey='dados/indice.json'
-const empty=()=>({staff:[],clients:[],windows:[],lunch:[]})
+const empty=()=>({staff:[],clients:[],windows:[],lunch:[],routes:[]})
+// Completa grupos que não existiam em versões antigas (ex.: routes).
+const withAllGroups=data=>({...empty(),...(data||{})})
 const serialize=value=>JSON.stringify(value,null,2)+'\n'
 const json=(value,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}})
 
@@ -38,7 +40,7 @@ async function commit(store,previous,data,rev){
   const prior=new Map((previous?.value.data[group]||[]).map(row=>[row.id,row]))
   paths[group]=Object.create(null)
   for(const row of data[group]){
-   const old=previous?.value.paths[group][row.id]
+   const old=previous?.value.paths[group]?.[row.id]
    if(old&&JSON.stringify(prior.get(row.id))===JSON.stringify(row)){
     paths[group][row.id]=old
    }else{
@@ -75,9 +77,10 @@ export async function dataApi(request,store,legacy,user){
   await commit(store,null,data,old?.rev||0)
   current=await store.read(indexKey)
  }
- const {rev,data}=current.value
+ const rev=current.value.rev,data=withAllGroups(current.value.data)
  if(method==='GET')return json({rev,data})
  const input=await request.json()
+ if(input&&input.data)input.data=withAllGroups(input.data)
  if(!validData(input.data)||!Number.isSafeInteger(input.rev))return json({},400)
  if(input.rev!==rev)return json({},409)
  const stamped=stampRows(data,input.data,user)

@@ -1,8 +1,11 @@
+import type {Route} from './routeLogic'
 export type Period={start:string,end:string}
 export type Meta={createdBy?:string,createdAt?:string,updatedBy?:string,updatedAt?:string}
 export type Person=Meta&{id:string,name:string,code:string,extra:string,phones?:string[],removed?:boolean}
 export type Entry=Meta&{id:string,person:string,code:string,date:string,start:string,end:string,deadline:string,status:string,periods?:Period[]}
-export type Data={staff:Person[],clients:Person[],lunch:Entry[],windows:Entry[]}
+export type Data={staff:Person[],clients:Person[],lunch:Entry[],windows:Entry[],routes:Route[]}
+// Dados antigos (de antes do Relatório Tempo De Rota) não têm a lista de rotas.
+export const normalizeData=(d:Partial<Data>|null|undefined):Data=>({...initial(),...(d||{})})
 export function today(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 export function minutes(t:string){const [h,m]=t.split(':').map(Number);return h*60+m}
 export function duration(e:Entry){return minutes(e.end)-minutes(e.start)}
@@ -10,7 +13,7 @@ export function state(e:Entry){return !e.end?'Em andamento':duration(e)<50||dura
 export const dateText=(s:string)=>s.split('-').reverse().join('/')
 export const initials=(s:string)=>s.trim().split(/\s+/).filter((_,i,a)=>i===0||i===a.length-1).map(x=>x[0]).join('').toUpperCase()
 export function initial():Data {
- return {staff:[], clients:[], lunch:[], windows:[]}
+ return {staff:[], clients:[], lunch:[], windows:[], routes:[]}
 }
 export function periodList(e?:Entry):Period[]{
  return e?.periods?.length ? e.periods : [{start:e?.start||'',end:e?.end||''}]

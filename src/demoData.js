@@ -45,12 +45,44 @@ export function buildDemo(today=new Date()){
    windows.push({id:'demo-w'+date.replace(/-/g,'')+'-'+k,person:c.id,code:c.code,date,deadline:iso(deadline),start:periods[0].start,end:periods[0].end,status,periods})
   }
  }
- return {staff,clients,lunch,windows}
+ // Relatório Tempo De Rota: 6 a 9 transportes por dia útil, do mês anterior até hoje
+ const routes=[],drivers=staff.filter((_,i)=>i%6===0||i%6===4),helpers=staff.filter((_,i)=>i%6===1)
+ const CITIES=['São Paulo','Guarulhos','Osasco','Barueri','Santo André','São Bernardo do Campo','Diadema','Mogi das Cruzes','Jundiaí','Campinas']
+ const FLEET=[['Truck','VUC'],['Toco','Truck'],['Carreta','Carreta'],['Van','Utilitário'],['3/4','VUC']]
+ let seq=0
+ for(let d=new Date(today.getFullYear(),today.getMonth()-1,1);iso(d)<=end;d.setDate(d.getDate()+1)){
+  const dow=d.getDay();if(dow===0||dow===6)continue
+  const date=iso(d),isToday=date===end,n=6+Math.floor(rnd()*4)
+  for(let k=0;k<n;k++){
+   seq++
+   const [frota,tipo]=pick(FLEET),cap=frota==='Carreta'?28000:frota==='Truck'?14000:frota==='Toco'?8000:frota==='Van'?1500:4000
+   const kg=Math.round(cap*(.45+rnd()*.5)),dist=20+Math.floor(rnd()*140)
+   const plan=Math.round((dist/38)*60+20+rnd()*25) // minutos planejados
+   const out=5*60+Math.floor(rnd()*14)*30+Math.floor(rnd()*20)
+   const drift=Math.round(normal(plan>120?6:2,plan>120?18:9)) // atraso(+)/adiantamento(−) em minutos
+   const arrived=!(isToday&&k>=n-3)
+   const sec=()=>pad(Math.floor(rnd()*60))
+   const c=pick(clients),city=pick(CITIES)
+   routes.push({id:'demo-r'+date.replace(/-/g,'')+'-'+pad(k+1),
+    diretoria:'Diretoria Sudeste',operacao:'Distribuição',unidade:'CD Guarulhos',sessao:'S'+(1+(k%3)),dataSessao:date,
+    transporte:String(700000+seq*37),idRota:'RT-'+date.slice(5).replace('-','')+'-'+pad(k+1),frota,
+    qtd1:String(5+Math.floor(rnd()*30)),qtd2:String(1+Math.floor(rnd()*12)),qtd3:String(Math.floor(rnd()*6)),
+    cubos:(kg/310).toFixed(1),kg:String(kg),capacidade:String(cap),ocupacao:Math.round(kg/cap*100)+'%',
+    prioridade:pick(['Alta','Normal','Normal','Baixa']),distancia:String(dist),
+    motorista:pick(drivers).name,auxiliar:rnd()<.7?pick(helpers).name:'',terceiro:rnd()<.15?'Transportadora Rota Sul':'',
+    descricao:'Entrega '+c.name,tipoFrota:tipo,caixasFisicas:String(20+Math.floor(rnd()*180)),caixasUnitarias:String(100+Math.floor(rnd()*900)),
+    origem:'CD Guarulhos',destino:c.name,tipoTransporte:pick(['Entrega','Entrega','Transferência','Coleta']),
+    criacaoTransporte:date+'T'+hm(out-60-Math.floor(rnd()*90)),
+    tempoRota:hm(plan)+':00',horario:hm(out-10),cidade:city,
+    horaSaida:hm(out)+':'+sec(),horaChegada:arrived?hm((out+plan+drift+1440)%1440)+':'+sec():''})
+  }
+ }
+ return {staff,clients,lunch,windows,routes}
 }
 
-const GROUPS=['staff','clients','lunch','windows']
+const GROUPS=['staff','clients','lunch','windows','routes']
 export function withoutDemo(data){
- return Object.fromEntries(GROUPS.map(k=>[k,data[k].filter(r=>!isDemo(r.id)&&!isDemo(r.person))]))
+ return Object.fromEntries(GROUPS.map(k=>[k,(data[k]||[]).filter(r=>!isDemo(r.id)&&!isDemo(r.person))]))
 }
 export function withDemo(data,today=new Date()){
  const base=withoutDemo(data),demo=buildDemo(today)
