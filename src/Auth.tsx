@@ -176,10 +176,10 @@ export function Profile({user,open,onClose,onUser,onLogout}:{user:User,open:bool
 // Decide entre a tela de login e o aplicativo.
 export function AuthGate({children}:{children:(user:User,setUser:(u:User)=>void,logout:()=>void)=>React.ReactNode}){
  const [state,setState]=useState<{user:User|null,canRegister:boolean,maxUsers:number}|null>(null)
- const [failed,setFailed]=useState(false)
- async function refresh(){try{setState(await call('/api/auth/me'))}catch{setFailed(true)}}
+ const [failed,setFailed]=useState('')
+ async function refresh(){setFailed('');try{setState(await call('/api/auth/me'))}catch(e){setFailed((e as Error).message)}}
  useEffect(()=>{refresh()},[])
- if(failed)return <div className="authpage"><p>Falha ao conectar ao servidor. Recarregue a página.</p></div>
+ if(failed)return <div className="authpage"><div className="authcard"><div className="authbrand"><Brand size={40}/></div><h1>Não foi possível conectar</h1><p className="authsub">{failed==='Não foi possível concluir. Tente novamente.'?'O servidor do site não respondeu. Verifique sua internet e tente de novo.':failed}</p><button className="primary wide" style={{marginTop:20}} onClick={()=>{setState(null);refresh()}}>Tentar novamente</button></div></div>
  if(!state)return <div className="authpage"/>
  if(!state.user)return <Login canRegister={state.canRegister} maxUsers={state.maxUsers} onDone={user=>setState({...state,user})}/>
  return <>{children(state.user,user=>setState({...state,user}),()=>{setState(null);refresh()})}</>

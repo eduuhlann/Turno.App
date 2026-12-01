@@ -44,16 +44,18 @@ function App({user,setUser,logout}:{user:User,setUser:(u:User)=>void,logout:()=>
  const [line,setLine]=useState<{left:number,width:number}|null>(null)
 
  // quiet=true: atualização automática em segundo plano (sem mensagens de erro).
- const live=useRef({rev:-1,paused:false})
+ const live=useRef({rev:-1,paused:false,ticks:0})
  live.current.rev=rev
  live.current.paused=!!modal||busy
  async function load(quiet=false){
   try{
-   const [r,t]=await Promise.all([fetch('/api/data',{cache:'no-store'}),fetch('/api/auth/team',{cache:'no-store'})])
+   // A lista da equipe muda pouco: no modo automático, só é buscada a cada ~5 minutos.
+   const withTeam=!quiet||++live.current.ticks%10===0
+   const [r,t]=await Promise.all([fetch('/api/data',{cache:'no-store'}),withTeam?fetch('/api/auth/team',{cache:'no-store'}):Promise.resolve(null)])
    if(r.status===401)return logout()
    if(!r.ok)throw Error()
    const v=await r.json()
-   if(t.ok)setTeam((await t.json()).users)
+   if(t?.ok)setTeam((await t.json()).users)
    if(quiet&&(v.rev===live.current.rev||live.current.paused))return
    const changed=quiet&&live.current.rev>=0
    D(v.data ?? initial());R(v.rev)
@@ -61,10 +63,10 @@ function App({user,setUser,logout}:{user:User,setUser:(u:User)=>void,logout:()=>
   }catch{if(!quiet)U('Falha ao carregar os dados. Recarregue a página para tentar novamente.')}
  }
  useEffect(()=>{load()},[])
- // Atualização automática: a cada 20 s com a aba visível, e ao voltar para a aba.
+ // Atualização automática: a cada 30 s com a aba visível, e ao voltar para a aba.
  useEffect(()=>{
   const tick=()=>{if(document.visibilityState==='visible'&&!live.current.paused)load(true)}
-  const timer=setInterval(tick,20000)
+  const timer=setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick);window.addEventListener('focus',tick)
   return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);window.removeEventListener('focus',tick)}
  },[])
