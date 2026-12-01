@@ -11,6 +11,26 @@ function validData(data){
  })
 }
 
+// Histórico: o servidor marca quem criou e quem editou cada linha por último.
+const META=['createdBy','createdAt','updatedBy','updatedAt']
+const bare=row=>{const copy={...row};for(const key of META)delete copy[key];return copy}
+function stampRows(previous,data,user){
+ if(!user)return data
+ const now=new Date().toISOString(),out={}
+ for(const group of Object.keys(folders)){
+  const prior=new Map((previous?.[group]||[]).map(row=>[row.id,row]))
+  out[group]=data[group].map(row=>{
+   const old=prior.get(row.id),clean=bare(row)
+   if(!old)return {...clean,createdBy:user.id,createdAt:now}
+   const meta={}
+   for(const key of META)if(old[key]!==undefined)meta[key]=old[key]
+   if(JSON.stringify(bare(old))===JSON.stringify(clean))return {...clean,...meta}
+   return {...clean,...meta,updatedBy:user.id,updatedAt:now}
+  })
+ }
+ return out
+}
+
 async function commit(store,previous,data,rev){
  const paths={},newFiles=[],obsolete=[]
  const batch=crypto.randomUUID()
@@ -43,7 +63,7 @@ async function commit(store,previous,data,rev){
  return value
 }
 
-export async function dataApi(request,store,legacy){
+export async function dataApi(request,store,legacy,user){
  const method=request.method
  if(method!=='GET'&&method!=='PUT')return json({},405)
  if(method==='PUT'&&request.headers.get('origin')&&request.headers.get('origin')!==new URL(request.url).origin)return json({},403)
@@ -60,6 +80,7 @@ export async function dataApi(request,store,legacy){
  const input=await request.json()
  if(!validData(input.data)||!Number.isSafeInteger(input.rev))return json({},400)
  if(input.rev!==rev)return json({},409)
- const saved=await commit(store,current,input.data,rev+1)
- return saved?json({rev:saved.rev}):json({},409)
+ const stamped=stampRows(data,input.data,user)
+ const saved=await commit(store,current,stamped,rev+1)
+ return saved?json({rev:saved.rev,data:stamped}):json({},409)
 }
